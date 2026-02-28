@@ -1,6 +1,7 @@
 version: '3.8'
 
 services:
+  # 主信号Bot服务
   signal-bot:
     build:
       context: .
@@ -9,41 +10,75 @@ services:
     restart: unless-stopped
     environment:
       - BOT_TOKEN=${BOT_TOKEN}
+      - HELIUS_API_KEY=${HELIUS_API_KEY}
+      - SIGNAL_CHAT_ID=${SIGNAL_CHAT_ID}
+      - TG_PROXY_URL=${TG_PROXY_URL:-}
+      - DEX_PROXY_URL=${DEX_PROXY_URL:-}
+      - MAX_CONCURRENT_TOKENS=${MAX_CONCURRENT_TOKENS:-50}
+      - PYTHONIOENCODING=utf-8
       - TZ=Asia/Shanghai
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./data:/app/data
       - ./config:/app/config
       - ./logs:/app/logs
     networks:
       - bot-network
-    depends_on:
-      - redis
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
-  redis:
-    image: redis:7-alpine
-    container_name: signal-bot-redis
+  # 消息中继服务
+  signal-relay:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: telegram-signal-relay
     restart: unless-stopped
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    command: python relay_main.py
+    environment:
+      - TELEGRAM_API_ID=${TELEGRAM_API_ID}
+      - TELEGRAM_API_HASH=${TELEGRAM_API_HASH}
+      - TELEGRAM_PHONE_NUMBER=${TELEGRAM_PHONE_NUMBER}
+      - RELAY_SOURCE_CHAT_ID=${RELAY_SOURCE_CHAT_ID}
+      - RELAY_TARGET_CHAT_ID=${RELAY_TARGET_CHAT_ID}
+      - RELAY_BOT_TOKEN=${RELAY_BOT_TOKEN:-${BOT_TOKEN}}
+      - TG_PROXY_URL=${TG_PROXY_URL:-}
+      - RELAY_PROXY_URL=${RELAY_PROXY_URL:-}
+      - PYTHONIOENCODING=utf-8
+      - TZ=Asia/Shanghai
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      - redis-data:/data
+      - ./data:/app/data
+      - ./config:/app/config
+      - ./logs:/app/logs
+      - ./message_relay.session:/app/message_relay.session
+      - ./message_relay.session-journal:/app/message_relay.session-journal
     networks:
       - bot-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
 networks:
   bot-network:
     driver: bridge
-
-volumes:
-  redis-data:
-    driver: local
 

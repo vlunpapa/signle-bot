@@ -87,20 +87,76 @@ class ConfigManager:
         logger.info(f"用户 {user_id} 数据源模式已设置为: {mode.value}")
     
     def get_user_strategies(self, user_id: int) -> List[str]:
-        """获取用户启用的策略列表"""
+        """获取用户启用的策略列表（兼容旧逻辑，优先返回 message_strategies）"""
+        msg = self.get_message_strategies(user_id)
+        if msg:
+            return msg
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
-        
         cursor.execute(
             "SELECT strategies FROM user_configs WHERE user_id = ?",
             (user_id,)
         )
         result = cursor.fetchone()
         conn.close()
-        
         if result and result[0]:
             return json.loads(result[0])
         return []
+
+    def get_message_strategies(self, user_id: int) -> List[str]:
+        """获取消息策略匹配所用策略"""
+        strategies = self.get_user_param(user_id, "message_strategies")
+        if strategies is not None and isinstance(strategies, list):
+            return strategies
+        # 回退到旧 strategies 字段
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT strategies FROM user_configs WHERE user_id = ?",
+            (user_id,)
+        )
+        result = cursor.fetchone()
+        conn.close()
+        if result and result[0]:
+            return json.loads(result[0])
+        return []
+
+    def get_monitor_strategies(self, user_id: int) -> List[str]:
+        """获取开盘监测所用策略"""
+        strategies = self.get_user_param(user_id, "monitor_strategies")
+        if strategies is not None and isinstance(strategies, list):
+            return strategies
+        return ["外源性爆发二段告警", "PVP金狗告警", "PVP慢起盘告警"]
+
+    def set_message_strategies(self, user_id: int, strategies: List[str]):
+        """设置消息策略匹配所用策略"""
+        self.set_user_param(user_id, "message_strategies", strategies)
+
+    def set_monitor_strategies(self, user_id: int, strategies: List[str]):
+        """设置开盘监测所用策略"""
+        self.set_user_param(user_id, "monitor_strategies", strategies)
+
+    def toggle_message_strategy(self, user_id: int, strategy_name: str) -> bool:
+        """切换消息策略启用状态，返回切换后是否启用"""
+        strategies = self.get_message_strategies(user_id)
+        if strategy_name in strategies:
+            strategies.remove(strategy_name)
+            self.set_message_strategies(user_id, strategies)
+            return False
+        strategies.append(strategy_name)
+        self.set_message_strategies(user_id, strategies)
+        return True
+
+    def toggle_monitor_strategy(self, user_id: int, strategy_name: str) -> bool:
+        """切换开盘监测策略启用状态，返回切换后是否启用"""
+        strategies = self.get_monitor_strategies(user_id)
+        if strategy_name in strategies:
+            strategies.remove(strategy_name)
+            self.set_monitor_strategies(user_id, strategies)
+            return False
+        strategies.append(strategy_name)
+        self.set_monitor_strategies(user_id, strategies)
+        return True
     
     def add_user_strategy(self, user_id: int, strategy_name: str):
         """添加用户策略"""

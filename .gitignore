@@ -13,6 +13,10 @@ ENV/
 config/*.db
 config/*.json
 
+# Pyrogram 登录缓存（含敏感信息）
+*.session
+*.session-journal
+
 # 数据目录
 data/
 *.db
@@ -34,4 +38,6 @@ logs/
 # 其他
 .DS_Store
 Thumbs.db
+health_status.json
+*.zip
 
